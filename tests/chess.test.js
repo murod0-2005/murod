@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
 import { chooseComputerMove } from '../frontend/src/chess-engine.js'
+import { getEvaluationScore, getGameStatus } from '../frontend/src/game-display.js'
 test('initial position is valid',()=>{const game=new Chess();assert.equal(game.moves().length,20)})
 test('e4 is legal',()=>{const game=new Chess();assert.equal(game.move('e4').san,'e4')})
 test('fools mate ends game',()=>{const g=new Chess();g.move('f3');g.move('e5');g.move('g4');g.move('Qh4#');assert.equal(g.isCheckmate(),true)})
@@ -29,4 +30,9 @@ test('computer has no move after checkmate',()=>{
   game.move('g4')
   game.move('Qh4#')
   assert.equal(chooseComputerMove(game.fen()),null)
+})
+test('checkmate display reports the winner and signed evaluation',()=>{
+  const game=new Chess('rnbqkbnr/pp1p1Q1p/8/2p1p1pp/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 1')
+  assert.equal(getGameStatus(game),'White wins by checkmate')
+  assert.equal(getEvaluationScore(game),5)
 })

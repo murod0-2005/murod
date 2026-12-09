@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { motion, AnimatePresence } from 'framer-motion'
+import { getEvaluationScore, getGameStatus } from './game-display.js'
 import {
   LayoutDashboard, Swords, Monitor, BrainCircuit, Target, Trophy, Compass,
   Medal, UserRound, Settings, Bell, Search, ChevronDown, RotateCcw,
@@ -15,8 +16,6 @@ const NAV = [
   ['Puzzles',Puzzle],['Daily Challenges',Target],['Analysis',BrainCircuit],['Opening Explorer',Compass],
   ['Tournaments',Trophy],['Leaderboard',Medal],['Profile',UserRound],['Settings',Settings]
 ]
-const TURN_TEXT = { w:'White to move',b:'Black to move' }
-
 function iconFor(name){ const item=NAV.find(n=>n[0]===name); return item?.[1] || LayoutDashboard }
 
 export default function App(){
@@ -108,7 +107,7 @@ export default function App(){
   function copyFen(){ navigator.clipboard?.writeText(game.fen());setCopied(true);setTimeout(()=>setCopied(false),1200) }
 
   const moveHistory=game.history()
-  const evalValue=game.isCheckmate()?-5:(game.history().length%2?0.2:-0.1)
+  const evalValue=getEvaluationScore(game)
 
   return <div className={`app theme-${theme}`}>
     <aside className={`sidebar ${mobileNav?'open':''}`}>
@@ -159,7 +158,7 @@ export default function App(){
       <div className="room-head"><div><span>RAPID · 10 MIN</span><strong>Premium Arena</strong></div><button onClick={()=>setModal('draw')}><Handshake size={18}/></button></div>
       <div className="tabs"><button className="active">Moves</button><button onClick={()=>setPage('Analysis')}>Analysis</button></div>
       <div className="move-list">{moveHistory.length?moveHistory.map((m,i)=><div key={i} className={i===moveHistory.length-1?'current':''}><b>{Math.floor(i/2)+1}{i%2===0?'.':'...'}</b><span>{m}</span></div>):<div className="empty-moves"><Swords size={28}/><p>Make the first move</p></div>}</div>
-      <div className="game-status"><span className="live-dot"/> {aiThinking?'Computer is thinking…':game.isCheck()?`Check — ${TURN_TEXT[game.turn()]}`:TURN_TEXT[game.turn()]}</div>
+      <div className="game-status"><span className="live-dot"/> {getGameStatus(game,aiThinking)}</div>
       <div className="game-controls">
         <button title="New game" onClick={reset}><RotateCcw size={17}/></button>
         <button title="Flip board" onClick={()=>setOrient(v=>v==='w'?'b':'w')}><RotateCcw size={17}/></button>
