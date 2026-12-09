@@ -1,0 +1,24 @@
+{
+  "name": "chess-pro-max-client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@react-three/drei": "latest",
+    "@react-three/fiber": "latest",
+    "@vitejs/plugin-react": "latest",
+    "chess.js": "^1.4.0",
+    "framer-motion": "latest",
+    "lucide-react": "latest",
+    "puppeteer-core": "^26.0.0",
+    "react": "latest",
+    "react-dom": "latest",
+    "socket.io-client": "latest",
+    "three": "latest",
+    "vite": "latest"
+  }
+}

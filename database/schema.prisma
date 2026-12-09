@@ -1,0 +1,6 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+model User { id String @id @default(cuid()) email String @unique username String @unique passwordHash String country String? rating Int @default(1200) createdAt DateTime @default(now()) games Game[] moves GameMove[] }
+model Game { id String @id @default(cuid()) whiteId String? blackId String? fen String @default("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") status String @default("active") timeControl String @default("600") result String? createdAt DateTime @default(now()) moves GameMove[] }
+model GameMove { id String @id @default(cuid()) gameId String ply Int from String to String san String @default("") fen String game Game @relation(fields:[gameId],references:[id]) userId String? user User? @relation(fields:[userId],references:[id]) }
+model Puzzle { id String @id @default(cuid()) fen String solution String[] rating Int @default(1200) theme String[] explanation String }
