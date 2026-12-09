@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
-import { motion, AnimatePresence } from 'framer-motion'
+import { LayoutGroup, motion, AnimatePresence } from 'framer-motion'
 import { getEvaluationScore, getGameStatus } from './game-display.js'
 import {
   LayoutDashboard, Swords, Monitor, BrainCircuit, Target, Trophy, Compass,
@@ -10,7 +10,7 @@ import {
   CircleHelp, Plus, Copy, Check, X, Clock3, Flame, Puzzle, Menu
 } from 'lucide-react'
 
-const PIECES = { wK:'♔',wQ:'♕',wR:'♖',wB:'♗',wN:'♘',wP:'♙',bK:'♚',bQ:'♛',bR:'♜',bB:'♝',bN:'♞',bP:'♟' }
+const DIFFICULTY_RATING = { Beginner: 800, Easy: 1150, Intermediate: 1500, Advanced: 1850, Expert: 2200 }
 const NAV = [
   ['Home',LayoutDashboard],['Play Chess',Swords],['Play Online',Zap],['Play Computer',Monitor],
   ['Puzzles',Puzzle],['Daily Challenges',Target],['Analysis',BrainCircuit],['Opening Explorer',Compass],
@@ -76,6 +76,35 @@ export default function App(){
     for(let r=0;r<8;r++) for(let f=0;f<8;f++) raw.push(orient==='w'?String.fromCharCode(97+f)+(8-r):String.fromCharCode(104-f)+(r+1))
     return orient==='w'?raw:raw
   },[orient])
+  const pieceIds=useMemo(()=>{
+    const identities={}
+    const files='abcdefgh'
+    const openingBoard=new Chess().board()
+    openingBoard.forEach((row,rank)=>row.forEach((piece,file)=>{
+      if(piece){
+        const square=`${files[file]}${8-rank}`
+        identities[square]=`piece-${piece.color}-${piece.type}-${square}`
+      }
+    }))
+
+    for(const move of game.history({verbose:true})){
+      const identity=identities[move.from]||`piece-${move.color}-${move.piece}-${move.from}`
+      if(move.flags.includes('e'))delete identities[`${move.to[0]}${move.from[1]}`]
+      delete identities[move.from]
+      delete identities[move.to]
+      identities[move.to]=identity
+
+      if(move.flags.includes('k')||move.flags.includes('q')){
+        const rank=move.from[1]
+        const rookFrom=move.flags.includes('k')?`h${rank}`:`a${rank}`
+        const rookTo=move.flags.includes('k')?`f${rank}`:`d${rank}`
+        identities[rookTo]=identities[rookFrom]
+        delete identities[rookFrom]
+      }
+    }
+
+    return identities
+  },[game])
 
   const legalTargets=selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[]
   const lastMove=game.history({verbose:true}).at(-1)
@@ -140,16 +169,18 @@ export default function App(){
 
   function GameView(){return <div className="game-layout">
     <section className="board-column">
-      <div className="player-strip"><div className="avatar opponent">N</div><div><strong>{mode==='Computer'?'Stockfish 17':'Nova Knight'}</strong><span>{difficulty} · {mode==='Computer'?'AI 2150':'1846'}</span></div><ClockCard time="09:42"/></div>
+      <div className="player-strip"><div className="avatar opponent">N</div><div><strong>{mode==='Computer'?'Chess AI':'Nova Knight'}</strong><span>{difficulty} · {mode==='Computer'?`AI ${DIFFICULTY_RATING[difficulty]}`:'1846'}</span></div><ClockCard time="09:42"/></div>
       <div className="board-wrap">
         <div className={`evaluation-bar ${theme}`}><div style={{height:`${game.turn()==='w'?52:48}%`}}/><span>{evalValue>0?'+':''}{evalValue.toFixed(1)}</span></div>
-        <div className="chess-board" onContextMenu={e=>e.preventDefault()}>
-          {board.map((piece,i)=>{const square=cells[i];const r=Math.floor(i/8),f=i%8;const selectedNow=selected===square;const target=legalTargets.includes(square);const last=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={square} className={`square ${(r+f)%2?'dark':'light'} ${selectedNow?'selected':''} ${last?'last':''}`} onClick={()=>makeMove(square)}>
-            {piece&&<span className={`piece ${piece.color==='w'?'white-piece':'black-piece'}`}>{PIECES[piece.color+piece.type.toUpperCase()]}</span>}
-            {target&&<span className={piece?'capture-ring':'move-dot'}/>}
-            <small>{f===0?square.slice(1):''}{r===7?square[0]:''}</small>
-          </button>})}
-        </div>
+        <LayoutGroup id="chess-board-pieces">
+          <div className="chess-board" onContextMenu={e=>e.preventDefault()}>
+            {board.map((piece,i)=>{const square=cells[i];const r=Math.floor(i/8),f=i%8;const selectedNow=selected===square;const target=legalTargets.includes(square);const last=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={square} className={`square ${(r+f)%2?'dark':'light'} ${selectedNow?'selected':''} ${last?'last':''}`} onClick={()=>makeMove(square)}>
+              {piece&&<ChessPiece key={pieceIds[square]} piece={piece} layoutId={pieceIds[square]}/>}
+              {target&&<span className={piece?'capture-ring':'move-dot'}/>}
+              <small>{f===0?square.slice(1):''}{r===7?square[0]:''}</small>
+            </button>})}
+          </div>
+        </LayoutGroup>
       </div>
       <div className="player-strip self"><div className="avatar">A</div><div><strong>Alex Morgan</strong><span>1842 · Rapid</span></div><ClockCard time={formatTime(time)} active/></div>
     </section>
@@ -187,6 +218,58 @@ export default function App(){
   function HomeView(){return <div className="home-layout"><section className="hero-card"><div><span>PREMIUM CHESS EXPERIENCE</span><h2>Your next great move<br/>starts here.</h2><p>Play, train and compete in one elegant arena.</p><button className="gold-btn" onClick={()=>setPage('Play Chess')}>Play now <ChevronRight size={17}/></button></div><div className="hero-board">{[...Array(64)].map((_,i)=><i key={i} className={(Math.floor(i/8)+i%8)%2?'d':'l'}/>)}<b>♛</b></div></section><div className="quick-grid">{[['Rapid 10','3 open rooms','Play',Swords],['Daily puzzle','Solve in 01:24','Start',Puzzle],['Leaderboard','Top 100 players','View',Medal],['Analysis','Review a position','Open',BrainCircuit]].map(([t,s,b,Icon])=><button key={t} onClick={()=>setPage(t==='Rapid 10'?'Play Chess':t==='Daily puzzle'?'Puzzles':t==='Leaderboard'?'Leaderboard':'Analysis')}><Icon/><div><strong>{t}</strong><span>{s}</span></div><ChevronRight/></button>)}</div></div>}
 
   function DifficultyModal(){return <><div className="modal-head"><div><span>NEW OPPONENT</span><h2>Choose difficulty</h2></div><button onClick={()=>setModal(null)}><X/></button></div><div className="difficulty-list">{[['Beginner','600–1000'],['Easy','1000–1300'],['Intermediate','1300–1700'],['Advanced','1700–2000'],['Expert','2000+']].map(d=><button key={d[0]} className={difficulty===d[0]?'active':''} onClick={()=>setDifficulty(d[0])}><div className="diff-icon"><i/><i/><i/><i/><i/><i/></div><div><strong>{d[0]}</strong><span>{d[1]}</span></div>{difficulty===d[0]&&<Check size={18}/>}</button>)}</div><button className="modal-primary" onClick={()=>{reset();setMode('Computer');setModal(null)}}>Start game</button></>}
+}
+
+function ChessPiece({piece,layoutId}){
+  const white=piece.color==='w'
+  const fill=white?'#f4e7c7':'#292d32'
+  const edge=white?'#73592f':'#c6a85f'
+  const accent=white?'#d8bd7d':'#444a50'
+  return <motion.span
+    className={`piece ${white?'white-piece':'black-piece'}`}
+    layoutId={layoutId}
+    initial={false}
+    transition={{type:'spring',stiffness:480,damping:34}}
+  >
+    <svg className="piece-graphic" viewBox="0 0 64 64" aria-hidden="true">
+      <g fill={fill} stroke={edge} strokeWidth="2.3" strokeLinejoin="round" strokeLinecap="round">
+        {piece.type==='p'&&<>
+          <circle cx="32" cy="15" r="7"/>
+          <path d="M25 25c-1 7-5 12-10 17v5h34v-5c-5-5-9-10-10-17z"/>
+          <path d="M15 47h34l5 8H10z"/>
+          <path d="M21 43h22" fill="none" stroke={accent}/>
+        </>}
+        {piece.type==='r'&&<>
+          <path d="M15 9h9v8h6V9h8v8h6V9h7v16H15z"/>
+          <path d="M20 25h24l-3 20H23z"/>
+          <path d="M17 45h30l5 10H12z"/>
+          <path d="M22 30h20M21 49h22" fill="none" stroke={accent}/>
+        </>}
+        {piece.type==='n'&&<>
+          <path d="M14 54h39l-3-7h-5l-1-10c-1-8-5-14-12-20l2-8c-9 1-17 5-22 12-4 6-4 13 0 19l5 6z"/>
+          <path d="M18 45c7-4 14-5 24-4M22 29c4-3 8-5 13-6" fill="none" stroke={accent}/>
+          <circle cx="29" cy="23" r="2" fill={edge} stroke="none"/>
+        </>}
+        {piece.type==='b'&&<>
+          <path d="M32 8 42 21c3 4 2 9-2 12l-2 3c1 4 5 7 9 10v3H17v-3c4-3 8-6 9-10l-2-3c-4-3-5-8-2-12z"/>
+          <path d="m27 19 10 13M15 49h34l5 7H10z"/>
+          <path d="M22 43h20" fill="none" stroke={accent}/>
+        </>}
+        {piece.type==='q'&&<>
+          <circle cx="13" cy="14" r="4"/><circle cx="26" cy="9" r="4"/>
+          <circle cx="38" cy="9" r="4"/><circle cx="51" cy="14" r="4"/>
+          <path d="m13 19 6 25h26l6-25-13 12-6-18-6 18z"/>
+          <path d="M18 44h28l6 11H12z"/>
+          <path d="M21 49h22" fill="none" stroke={accent}/>
+        </>}
+        {piece.type==='k'&&<>
+          <path d="M28 7h8v8h8v7h-8v6c1 5 4 9 9 13H19c5-4 8-8 9-13v-6h-8v-7h8z"/>
+          <path d="M18 41h28l6 6H12zM15 48h34l5 7H10z"/>
+          <path d="M23 45h18" fill="none" stroke={accent}/>
+        </>}
+      </g>
+    </svg>
+  </motion.span>
 }
 
 function ClockCard({time,active=false}){return <div className={active?'clock active':'clock'}><Clock3 size={14}/>{time}</div>}

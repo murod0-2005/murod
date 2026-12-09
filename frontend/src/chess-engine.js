@@ -3,11 +3,11 @@ import { Chess } from 'chess.js'
 const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20_000 }
 const MATE_SCORE = 100_000
 const DIFFICULTY = {
-  Beginner: { depth: 1, timeMs: 200 },
-  Easy: { depth: 2, timeMs: 350 },
-  Intermediate: { depth: 3, timeMs: 600 },
-  Advanced: { depth: 4, timeMs: 900 },
-  Expert: { depth: 5, timeMs: 1200 }
+  Beginner: { depth: 1, timeMs: 150 },
+  Easy: { depth: 2, timeMs: 400 },
+  Intermediate: { depth: 3, timeMs: 800 },
+  Advanced: { depth: 4, timeMs: 1400 },
+  Expert: { depth: 5, timeMs: 2000 }
 }
 
 function evaluate(game, ply) {
@@ -54,10 +54,56 @@ function moveOrderScore(move) {
   return score
 }
 
+function quiescence(game, alpha, beta, ply, state, depth) {
+  state.nodes += 1
+  if (state.enforceDeadline && (state.nodes & 127) === 0 && Date.now() >= state.deadline) return null
+
+  if (game.isCheckmate()) return evaluate(game, ply)
+  if (game.isDraw()) return 0
+
+  const maximizing = game.turn() === 'w'
+  const inCheck = game.isCheck()
+  const standPat = evaluate(game, ply)
+  if (depth >= 5) return standPat
+
+  let best = standPat
+  if (!inCheck) {
+    if (maximizing) {
+      if (standPat >= beta) return standPat
+      alpha = Math.max(alpha, standPat)
+    } else {
+      if (standPat <= alpha) return standPat
+      beta = Math.min(beta, standPat)
+    }
+  }
+
+  const moves = game.moves({ verbose: true })
+    .filter(move => inCheck || move.captured || move.promotion)
+    .sort((a, b) => moveOrderScore(b) - moveOrderScore(a))
+
+  for (const move of moves) {
+    game.move({ from: move.from, to: move.to, promotion: move.promotion })
+    const score = quiescence(game, alpha, beta, ply + 1, state, depth + 1)
+    game.undo()
+    if (score === null) return null
+
+    if (maximizing) {
+      best = Math.max(best, score)
+      alpha = Math.max(alpha, best)
+    } else {
+      best = Math.min(best, score)
+      beta = Math.min(beta, best)
+    }
+    if (beta <= alpha) break
+  }
+
+  return best
+}
+
 function search(game, depth, alpha, beta, ply, state) {
   state.nodes += 1
   if (state.enforceDeadline && (state.nodes & 127) === 0 && Date.now() >= state.deadline) return null
-  if (depth === 0) return evaluate(game, ply)
+  if (depth === 0) return quiescence(game, alpha, beta, ply, state, 0)
 
   const maximizing = game.turn() === 'w'
   const moves = game.moves({ verbose: true }).sort((a, b) => moveOrderScore(b) - moveOrderScore(a))
