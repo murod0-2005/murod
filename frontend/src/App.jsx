@@ -32,16 +32,40 @@ export default function App(){
   const [copied,setCopied]=useState(false)
   const [mobileNav,setMobileNav]=useState(false)
   const [time,setTime]=useState(10*60)
+  const [aiThinking,setAiThinking]=useState(false)
   const [auto,setAuto]=useState(false)
   const [search,setSearch]=useState('')
   const [leaderboardPeriod,setLeaderboardPeriod]=useState('All time')
   const [joinedTournaments,setJoinedTournaments]=useState([])
   const [openingSearch,setOpeningSearch]=useState('')
   const [puzzleHint,setPuzzleHint]=useState(false)
+  const engineWorker=useRef(null)
+  const aiRequest=useRef(0)
+  const gameRef=useRef(game)
+  gameRef.current=game
 
   useEffect(()=>{ const saved=localStorage.getItem('cpm-theme'); if(saved)setTheme(saved)},[])
   useEffect(()=>{ localStorage.setItem('cpm-theme',theme)},[theme])
   useEffect(()=>{ if(page!=='Play Chess'||game.isGameOver()) return; const id=setInterval(()=>setTime(v=>Math.max(0,v-1)),1000); return()=>clearInterval(id)},[page,game])
+  useEffect(()=>{
+    const worker=new Worker(new URL('./chess-engine.worker.js',import.meta.url),{type:'module'})
+    engineWorker.current=worker
+    worker.onmessage=({data})=>{
+      if(data.requestId!==aiRequest.current)return
+      if(data.move){
+        const next=new Chess()
+        next.loadPgn(gameRef.current.pgn())
+        next.move(data.move)
+        setGame(next)
+      }
+      setAiThinking(false)
+    }
+    worker.onerror=event=>{
+      console.error('Chess engine worker failed',event.message)
+      setAiThinking(false)
+    }
+    return()=>{worker.terminate();engineWorker.current=null}
+  },[])
 
   const board=useMemo(()=>{
     const raw=game.board()
@@ -58,14 +82,18 @@ export default function App(){
   const lastMove=game.history({verbose:true}).at(-1)
 
   function makeMove(square){
-    if(game.isGameOver()) return
+    if(game.isGameOver()||aiThinking) return
     if(selected){
       try{
         const next=new Chess(game.fen())
         const move=next.move({from:selected,to:square,promotion:'q'})
         if(move){
           setGame(next); setSelected(null)
-          if(!next.isGameOver()&&mode==='Computer') setTimeout(()=>aiMove(next),650)
+          if(!next.isGameOver()&&mode==='Computer'){
+            setAiThinking(true)
+            const requestId=++aiRequest.current
+            engineWorker.current?.postMessage({fen:next.fen(),difficulty,requestId})
+          }
           return
         }
       }catch{}
@@ -74,15 +102,7 @@ export default function App(){
     if(piece&&piece.color===game.turn()) setSelected(square); else setSelected(null)
   }
 
-  function aiMove(position){
-    const moves=position.moves({verbose:true}); if(!moves.length)return
-    const captures=moves.filter(m=>m.captured)
-    const pool=captures.length&&difficulty!=='Beginner'?captures:moves
-    const move=pool[Math.floor(Math.random()*pool.length)]
-    const next=new Chess(position.fen()); next.move({from:move.from,to:move.to,promotion:'q'}); setGame(next)
-  }
-
-  function reset(){ setGame(new Chess()); setSelected(null); setTime(10*60); setModal(null) }
+  function reset(){ aiRequest.current+=1;setAiThinking(false);setGame(new Chess());setSelected(null);setTime(10*60);setModal(null) }
   function formatTime(s){return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
   function exportPGN(){ const blob=new Blob([game.pgn()],{type:'application/x-chess-pgn'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob);a.download='chess-pro-max.pgn';a.click() }
   function copyFen(){ navigator.clipboard?.writeText(game.fen());setCopied(true);setTimeout(()=>setCopied(false),1200) }
@@ -126,7 +146,7 @@ export default function App(){
         <div className={`evaluation-bar ${theme}`}><div style={{height:`${game.turn()==='w'?52:48}%`}}/><span>{evalValue>0?'+':''}{evalValue.toFixed(1)}</span></div>
         <div className="chess-board" onContextMenu={e=>e.preventDefault()}>
           {board.map((piece,i)=>{const square=cells[i];const r=Math.floor(i/8),f=i%8;const selectedNow=selected===square;const target=legalTargets.includes(square);const last=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={square} className={`square ${(r+f)%2?'dark':'light'} ${selectedNow?'selected':''} ${last?'last':''}`} onClick={()=>makeMove(square)}>
-            {piece&&<motion.span key={`${square}-${piece.color}-${piece.type}`} initial={{scale:.8,opacity:.5}} animate={{scale:1,opacity:1}} className={`piece ${piece.color==='w'?'white-piece':'black-piece'}`}>{PIECES[piece.color+piece.type.toUpperCase()]}</motion.span>}
+            {piece&&<span className={`piece ${piece.color==='w'?'white-piece':'black-piece'}`}>{PIECES[piece.color+piece.type.toUpperCase()]}</span>}
             {target&&<span className={piece?'capture-ring':'move-dot'}/>}
             <small>{f===0?square.slice(1):''}{r===7?square[0]:''}</small>
           </button>})}
@@ -139,7 +159,7 @@ export default function App(){
       <div className="room-head"><div><span>RAPID · 10 MIN</span><strong>Premium Arena</strong></div><button onClick={()=>setModal('draw')}><Handshake size={18}/></button></div>
       <div className="tabs"><button className="active">Moves</button><button onClick={()=>setPage('Analysis')}>Analysis</button></div>
       <div className="move-list">{moveHistory.length?moveHistory.map((m,i)=><div key={i} className={i===moveHistory.length-1?'current':''}><b>{Math.floor(i/2)+1}{i%2===0?'.':'...'}</b><span>{m}</span></div>):<div className="empty-moves"><Swords size={28}/><p>Make the first move</p></div>}</div>
-      <div className="game-status"><span className="live-dot"/> {game.isCheck()?`Check — ${TURN_TEXT[game.turn()]}`:TURN_TEXT[game.turn()]}</div>
+      <div className="game-status"><span className="live-dot"/> {aiThinking?'Computer is thinking…':game.isCheck()?`Check — ${TURN_TEXT[game.turn()]}`:TURN_TEXT[game.turn()]}</div>
       <div className="game-controls">
         <button title="New game" onClick={reset}><RotateCcw size={17}/></button>
         <button title="Flip board" onClick={()=>setOrient(v=>v==='w'?'b':'w')}><RotateCcw size={17}/></button>
