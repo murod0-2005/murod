@@ -11,6 +11,16 @@
   margin-inline: auto;
 }
 
+.chess-board {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+}
+
+.square {
+  min-width: 0;
+  min-height: 0;
+}
+
 .chess-board:not(.small) {
   width: min(calc(100% - 25px), 68vh, 640px);
   flex: none;
